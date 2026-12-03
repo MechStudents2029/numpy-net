@@ -1,5 +1,9 @@
 # numpy-net
 
+[![CI](https://github.com/MechStudents2029/numpy-net/actions/workflows/ci.yml/badge.svg)](https://github.com/MechStudents2029/numpy-net/actions/workflows/ci.yml)
+![Python 3.10 | 3.12](https://img.shields.io/badge/python-3.10%20%7C%203.12-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 A small neural network library written from scratch in Python + NumPy, built to
 understand backpropagation end to end. Every gradient is derived by hand
 ([docs/backprop.md](docs/backprop.md)) and verified numerically with a
