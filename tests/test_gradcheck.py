@@ -81,3 +81,25 @@ def test_full_network_gradient():
     analytic = model.layers[0].grads["W"].copy()
     numeric = numerical_grad(lambda: loss.forward(model.forward(x), y), W)
     assert rel_error(analytic, numeric) < TOL
+
+
+class _BrokenDense(Dense):
+    """Dense with a deliberately wrong weight gradient (scaled by 0.5)."""
+
+    def backward(self, dout):
+        dx = super().backward(dout)
+        self.grads["W"] = self.grads["W"] * 0.5
+        return dx
+
+
+def test_gradcheck_catches_wrong_gradient():
+    """The checker must fail loudly on a buggy backward, not just pass correct ones."""
+    rng = np.random.default_rng(7)
+    errs = check_layer_grads(_BrokenDense(4, 3, rng=rng), rng.standard_normal((5, 4)), rng=rng)
+    assert errs["x"] < TOL
+    assert errs["W"] > 1e-2
+
+
+def test_backward_before_forward_raises():
+    with pytest.raises(RuntimeError):
+        Dense(2, 2, rng=np.random.default_rng(0)).backward(np.ones((1, 2)))
