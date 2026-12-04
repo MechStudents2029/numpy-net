@@ -1,12 +1,17 @@
 """numpy-net: a neural network from scratch in NumPy."""
 
 from .activations import ReLU, Sigmoid, Tanh
+from .datasets import load_mnist, parse_idx, read_idx
 from .gradcheck import check_layer_grads, check_loss_grad, numerical_grad, rel_error
 from .init import he_normal, xavier_uniform
 from .layers import Dense, Layer
 from .losses import MSELoss, SoftmaxCrossEntropy, softmax
 from .model import Sequential
 from .optim import SGD
+from .train import (
+    accuracy, cosine_decay, count_params, evaluate, iterate_minibatches, step_decay, train,
+    train_val_split,
+)
 
 __all__ = [
     "Layer",
@@ -25,6 +30,17 @@ __all__ = [
     "rel_error",
     "check_layer_grads",
     "check_loss_grad",
+    "parse_idx",
+    "read_idx",
+    "load_mnist",
+    "train_val_split",
+    "iterate_minibatches",
+    "accuracy",
+    "evaluate",
+    "step_decay",
+    "cosine_decay",
+    "train",
+    "count_params",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
