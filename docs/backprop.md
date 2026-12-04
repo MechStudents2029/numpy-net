@@ -126,3 +126,13 @@ just a sum.
 **Kinks.** ReLU is not differentiable at 0; if `x_i ± ε` straddles 0 the
 numerical estimate is wrong even though the code is right. The tests use inputs
 bounded away from zero (`|x| ≥ 0.1`).
+
+## From one batch to training
+
+Every loss here returns the *mean* over its batch and its gradient carries
+the matching `1/N`, so the `dW = Xᵀ dY` a Dense layer computes is already the
+mini-batch average of the per-example gradients. Changing the batch size
+therefore changes the noise in each step, not its scale — the learning rate
+does not need rescaling by hand. How those batch gradients become a training
+run (shuffling, momentum, LR schedules, validation) is in
+[minibatch.md](minibatch.md).
