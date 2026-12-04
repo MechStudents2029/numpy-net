@@ -123,6 +123,13 @@ Loss curve, 784-128-10, seed 0:
 | val loss | 0.1411 | 0.0950 | 0.0811 | 0.0840 | 0.0836 |
 | val acc | 95.48% | 96.94% | 97.56% | 97.68% | 97.74% |
 
+Per-digit test accuracy, 784-128-10, seed 0 (printed by the same script;
+a rerun reproduced 97.98% exactly):
+
+| digit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| test acc | 99.18% | 99.12% | 97.58% | 98.22% | 98.07% | 97.42% | 97.60% | 97.67% | 97.95% | 96.83% |
+
 What the numbers say: one hidden layer cuts the test error of the linear
 baseline from 7.4% to 2.0%. Training loss keeps falling to ~0.004 while
 validation loss bottoms out around epoch 10 — the net is memorising the

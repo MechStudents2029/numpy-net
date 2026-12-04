@@ -69,6 +69,9 @@ def main(argv=None):
     print(f"train time {train_time:.1f}s  best val acc {hist['val_acc'][best]:.4f} "
           f"(epoch {best + 1})")
     print(f"test loss {test_loss:.4f}  test acc {test_acc:.4f}")
+    pred = model.predict(x_test).argmax(axis=1)
+    per_class = [float(np.mean(pred[y_test == d] == d)) for d in range(10)]
+    print("test acc per digit  " + "  ".join(f"{d}:{a:.4f}" for d, a in enumerate(per_class)))
 
     if args.json:
         result = {
@@ -76,6 +79,7 @@ def main(argv=None):
             "batch_size": args.batch_size, "lr": args.lr, "momentum": args.momentum,
             "schedule": "cosine", "seed": args.seed, "val_size": args.val_size,
             "train_time_s": train_time, "test_loss": test_loss, "test_acc": test_acc,
+            "test_acc_per_digit": per_class,
             "history": hist, "python": platform.python_version(), "numpy": np.__version__,
         }
         with open(args.json, "w") as f:
