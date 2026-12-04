@@ -124,3 +124,14 @@ def test_fetch_replaces_corrupt_cache(tmp_path):
     (cache / name).write_bytes(b"garbage")
     path = fetch(name, cache, files=files, mirrors=[url])
     assert path.read_bytes() == (tmp_path / "mirror" / name).read_bytes()
+
+
+def test_load_mnist_rejects_mismatched_counts(tmp_path):
+    # 6 training images but 5 labels: must fail loudly instead of silently misaligning
+    files, url, _ = fake_mnist(tmp_path)
+    name = "train-labels-idx1-ubyte.gz"
+    blob = gzip.compress(idx_bytes(np.zeros(5, dtype=np.uint8), 0x08))
+    (tmp_path / "mirror" / name).write_bytes(blob)
+    files[name] = (len(blob), hashlib.sha256(blob).hexdigest())
+    with pytest.raises(ValueError, match="unexpected train shapes"):
+        load_mnist(tmp_path / "cache", files=files, mirrors=[url])
