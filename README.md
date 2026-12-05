@@ -198,6 +198,25 @@ seeds):
   val − train **loss** gap (0.096 → 0.053 with L2 5e-4) is the more telling
   overfitting measure here.
 
+Validation loss per epoch, seed 0 (from the `--json` histories; train loss
+is the running mean over the epoch's batches, i.e. measured *with* dropout
+active for the dropout run):
+
+| epoch | 1 | 5 | 7 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|
+| none — train loss | 0.2504 | 0.0332 | 0.0141 | 0.0019 | 0.0006 | 0.0005 |
+| none — val loss | 0.1339 | 0.1043 | **0.0837** | 0.0902 | 0.0963 | 0.0967 |
+| L2 5e-4 — train loss | 0.2545 | 0.0551 | 0.0407 | 0.0256 | 0.0135 | 0.0114 |
+| L2 5e-4 — val loss | 0.1392 | 0.0997 | 0.0833 | 0.0754 | 0.0644 | 0.0643 |
+| dropout 0.2 — train loss | 0.3180 | 0.0767 | 0.0596 | 0.0355 | 0.0177 | 0.0167 |
+| dropout 0.2 — val loss | 0.1420 | 0.0922 | 0.0840 | 0.0849 | 0.0769 | 0.0765 |
+
+Without regularisation the training loss is driven to 0.0005 and the
+validation loss turns upward after epoch 7 — the classic overfitting U. L2
+keeps the training loss ~20x higher at the end (the penalty stops the
+weights growing to fit every last example) and the validation loss keeps
+falling until the learning rate reaches ~0.
+
 **Is the L2 gain more than seed noise?** Same two configurations rerun with
 seeds 1 and 2 (seed changes the init, the train/val split and the batch
 order):
