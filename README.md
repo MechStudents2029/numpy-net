@@ -15,11 +15,12 @@ Dependencies: `numpy` (runtime) and `pytest` (tests). No autograd, no frameworks
 
 | module | contents |
 |---|---|
-| `numpy_net/layers.py` | `Dense` (fully connected) with forward/backward |
+| `numpy_net/layers.py` | `Dense` (fully connected) with forward/backward; inverted `Dropout` (train/eval mode) |
 | `numpy_net/activations.py` | `ReLU`, `Sigmoid` (overflow-safe), `Tanh` |
 | `numpy_net/losses.py` | stable `softmax`, fused `SoftmaxCrossEntropy` (gradient `p − y`), `MSELoss` |
-| `numpy_net/optim.py` | `SGD` with optional momentum |
-| `numpy_net/model.py` | `Sequential` with mini-batch `fit` / `predict` |
+| `numpy_net/optim.py` | `SGD` with optional momentum and coupled L2 `weight_decay` |
+| `numpy_net/model.py` | `Sequential` with mini-batch `fit` / `predict`, `train()` / `eval()` modes, `state_dict()` snapshots |
+| `numpy_net/regularization.py` | `l2_penalty` / `add_l2_grads`, `EarlyStopping` with best-weights restore |
 | `numpy_net/init.py` | He-normal and Xavier-uniform initialisers |
 | `numpy_net/gradcheck.py` | central-difference numerical gradients + relative error |
 | `numpy_net/datasets.py` | MNIST download (public mirrors, size + SHA-256 verified, cached in `./data`) and a NumPy IDX parser |
@@ -33,6 +34,7 @@ Full derivations: [docs/backprop.md](docs/backprop.md).
 - Activations: `dx = dy ⊙ f'(x)` — ReLU `1[x>0]`, sigmoid `σ(1−σ)`, tanh `1−tanh²`
 - Softmax + cross-entropy on logits: `dZ = (softmax(Z) − Y) / N`, computed with the max-shift / log-softmax trick so huge logits don't overflow
 - MSE: `dŶ = 2(Ŷ − Y) / M`
+- L2: `∂/∂W (λ/2)||W||² = λW`; inverted dropout `y = h ⊙ m / (1−p)`, so `E[y] = h`, backward `dh = dy ⊙ m / (1−p)` ([docs/regularisation.md](docs/regularisation.md))
 - Gradient check: `(f(x+ε) − f(x−ε)) / 2ε` with `ε = 1e-5`, relative error `|a−n| / max(|a|+|n|, 1e-12)`, must be `< 1e-7`
 
 ## Quickstart
@@ -148,12 +150,74 @@ python examples/train_mnist.py --epochs 20 --seed 1 --json run.json # full per-e
 
 Mini-batch SGD, the train/val protocol and the LR schedule are written up in
 [docs/minibatch.md](docs/minibatch.md).
+## Regularisation (Day 3)
+
+Same setup as the MNIST table above (784-256-128-10, 20 epochs, SGD lr 0.1,
+momentum 0.9, batch 128, cosine decay, 55k/5k split, seed 0), adding
+coupled L2 weight decay (`--weight-decay λ`, weights only), inverted dropout
+after each hidden ReLU (`--dropout p`) and early stopping on validation loss
+with patience 3 and best-weights restore (`--early-stopping 3`). Train and
+validation numbers below are for the **final weights** (the restored best
+epoch when early stopping), evaluated in eval mode; "best val epoch" is the
+epoch with the lowest validation loss. Test set evaluated once per run.
+
+Measured on Dec 5, 2026, Python 3.13.5, NumPy 2.5.5, float64, 8-vCPU Intel
+Xeon (CPU only):
+
+| regularisation | epochs run | best val epoch | train acc | val acc | train–val acc gap | val − train loss | test acc | test loss | time |
+|---|---|---|---|---|---|---|---|---|---|
+| none (Day 2 baseline, rerun) | 20 | 7 | 100.00% | 98.06% | 1.94 pts | 0.0962 | 98.25% | 0.0724 | 28.5 s |
+| L2 λ = 1e-4 | 20 | 7 | 100.00% | 98.22% | 1.78 pts | 0.0739 | 98.35% | 0.0579 | 27.9 s |
+| L2 λ = 5e-4 | 20 | 17 | 99.95% | 98.12% | 1.83 pts | 0.0529 | **98.37%** | **0.0496** | 27.6 s |
+| dropout p = 0.2 | 20 | 14 | 99.93% | 98.12% | 1.81 pts | 0.0727 | 98.25% | 0.0656 | 23.6 s |
+| dropout p = 0.5 | 20 | 18 | 98.94% | 97.36% | 1.58 pts | 0.0581 | 97.60% | 0.0831 | 30.9 s |
+| dropout 0.2 + L2 1e-4 | 20 | 18 | 99.91% | 97.98% | 1.93 pts | 0.0646 | 98.36% | 0.0578 | 30.5 s |
+| early stopping (patience 3) | 10 (stopped) | 7 | 99.74% | 97.88% | 1.86 pts | 0.0744 | 98.09% | 0.0689 | 12.8 s |
+| dropout 0.2 + L2 1e-4 + early stopping | 17 (stopped) | 14 | 99.85% | 97.96% | 1.89 pts | 0.0624 | 98.36% | 0.0572 | 21.4 s |
+
+What the numbers say (single seed, so read accuracy differences of ~0.1
+point as noise — Day 2's 784-128-10 varied 97.90–97.99% across three
+seeds):
+
+- **Loss, not accuracy, is where regularisation shows up.** Unregularised,
+  validation loss bottoms at epoch 7 (0.0837) and climbs to 0.0967 by epoch 20
+  while train loss goes to 0.0005. With L2 λ = 5e-4 the best validation epoch
+  moves to 17, validation loss ends at 0.0643, and test loss drops from 0.0724
+  to 0.0496 (−31%); test accuracy moves 98.25% → 98.37%.
+- **Dropout 0.2** delays the validation-loss minimum from epoch 7 to 14 and
+  lowers test loss to 0.0656, at the same 98.25% test accuracy. **p = 0.5**
+  is too strong for this width and 20 epochs: it has the smallest
+  train–val gap but under-fits (97.60% test).
+- **Early stopping alone** stops at epoch 10, restores epoch 7 and takes
+  12.8 s instead of 28.5 s, but scores lower (98.09%): it stops while the
+  cosine schedule's LR is still high, so it gives up the low-LR epochs that
+  the other runs benefit from. Combined with dropout + L2 it stopped at 17,
+  restored 14 and matched the full 20-epoch run (98.36%) in 75% of the time.
+- The train–val **accuracy** gap barely moves (1.6–1.9 points in every run)
+  because training accuracy saturates near 100% in all of them; the
+  val − train **loss** gap (0.096 → 0.053 with L2 5e-4) is the more telling
+  overfitting measure here.
+
+Reproduce:
+
+```bash
+python examples/train_mnist.py --epochs 20 --hidden 256 128                         # none
+python examples/train_mnist.py --epochs 20 --hidden 256 128 --weight-decay 5e-4
+python examples/train_mnist.py --epochs 20 --hidden 256 128 --dropout 0.2
+python examples/train_mnist.py --epochs 20 --hidden 256 128 --early-stopping 3
+python examples/train_mnist.py --epochs 20 --hidden 256 128 --dropout 0.2 --weight-decay 1e-4 --early-stopping 3
+```
+
+Derivations (L2 gradient, coupled vs decoupled decay, why dropout scales by
+`1/(1−p)`, early stopping as implicit L2) are in
+[docs/regularisation.md](docs/regularisation.md).
 
 ## Roadmap
 
 - [x] **Day 1** — Dense, activations, softmax-CE / MSE, SGD + momentum, Sequential, He/Xavier init, gradient checker, tests, CI, backprop derivations
 - [x] **Day 2** — MNIST loader (no extra deps, checksum-verified), mini-batch training utilities, MLP at 97.98% / 98.25% measured test accuracy
-- [ ] **Day 3** — experiments: L2 / dropout regularisation, Adam, batch norm (each gradchecked)
+- [x] **Day 3** — regularisation: L2 weight decay, inverted dropout, early stopping (each tested / gradchecked), measured on MNIST
+- [ ] **Next** — Adam, batch norm (each gradchecked)
 - [ ] **Day 4** — browser demo deployed on Vercel
 
 ## Limitations
@@ -161,7 +225,7 @@ Mini-batch SGD, the train/val protocol and the LR schedule are written up in
 - CPU-only NumPy, float64, no GPU and no autograd — gradients are written per layer by hand.
 - Only dense layers so far (no conv / recurrent layers).
 - XOR is a sanity check, not a benchmark; see the MNIST section for real-dataset numbers.
-- No regularisation yet, so the MNIST MLPs overfit after ~10 epochs (validation loss rises while training loss keeps falling).
+- Regularisation results above are single-seed; differences of ~0.1 point in test accuracy are within seed-to-seed noise.
 - The gradient checker loops over every parameter in Python, so it's meant for small test-sized layers.
 
 ## License

@@ -46,12 +46,23 @@ def accuracy(logits, y):
 
 
 def evaluate(model, x, y, loss, batch_size=1000):
-    """Mean loss and accuracy over a dataset, evaluated in batches (no updates)."""
+    """Mean loss and accuracy over a dataset, evaluated in batches (no updates).
+
+    Runs in eval mode (dropout off) and restores the model's previous mode.
+    The loss is the data loss only (no L2 penalty).
+    """
     total_loss, correct, n = 0.0, 0, x.shape[0]
-    for xb, yb in iterate_minibatches(x, y, batch_size, shuffle=False):
-        out = model.forward(xb)
-        total_loss += loss.forward(out, yb) * len(xb)
-        correct += accuracy(out, yb) * len(xb)
+    was_training = getattr(model, "training", False)
+    if hasattr(model, "eval"):
+        model.eval()
+    try:
+        for xb, yb in iterate_minibatches(x, y, batch_size, shuffle=False):
+            out = model.forward(xb)
+            total_loss += loss.forward(out, yb) * len(xb)
+            correct += accuracy(out, yb) * len(xb)
+    finally:
+        if hasattr(model, "train"):
+            model.train(was_training)
     return total_loss / n, correct / n
 
 
@@ -77,20 +88,31 @@ def cosine_decay(lr, epochs, min_lr=0.0):
 
 
 def train(model, loss, optimizer, x, y, epochs, batch_size=128, val=None,
-          schedule=None, rng=None, verbose=False):
+          schedule=None, rng=None, verbose=False, early_stopping=None):
     """Mini-batch SGD loop. Sets ``optimizer.lr = schedule(epoch)`` each epoch.
 
     Returns a history dict of per-epoch lists: ``lr``, ``train_loss`` (mean
-    over the epoch's batches, weighted by batch size), ``train_acc`` (running,
-    measured on the batches as they were trained), ``val_loss``, ``val_acc``
-    (if ``val=(x_val, y_val)``) and ``time`` (seconds for the epoch).
+    data loss over the epoch's batches, weighted by batch size, without the L2
+    penalty), ``train_acc`` (running, measured on the batches as they were
+    trained, i.e. with dropout active), ``val_loss``, ``val_acc`` (if
+    ``val=(x_val, y_val)``, measured in eval mode) and ``time`` (seconds for
+    the epoch).
+
+    ``early_stopping``: an ``EarlyStopping`` instance (needs ``val``). Training
+    stops once validation loss has not improved for ``patience`` epochs and the
+    best weights are restored; ``hist["best_epoch"]`` (1-based) and
+    ``hist["stopped_epoch"]`` record what happened.
     """
+    if early_stopping is not None and val is None:
+        raise ValueError("early_stopping needs a validation set (val=...)")
     rng = np.random.default_rng() if rng is None else rng
     hist = {k: [] for k in ("lr", "train_loss", "train_acc", "val_loss", "val_acc", "time")}
     n = x.shape[0]
     for epoch in range(epochs):
         if schedule is not None:
             optimizer.lr = schedule(epoch)
+        if hasattr(model, "train"):
+            model.train()
         t0 = time.perf_counter()
         total, correct = 0.0, 0.0
         for xb, yb in iterate_minibatches(x, y, batch_size, rng=rng):
@@ -113,6 +135,15 @@ def train(model, loss, optimizer, x, y, epochs, batch_size=128, val=None,
             if val is not None:
                 msg += f"  val loss {hist['val_loss'][-1]:.4f} acc {hist['val_acc'][-1]:.4f}"
             print(msg + f"  ({hist['time'][-1]:.1f}s)", flush=True)
+        if early_stopping is not None and early_stopping.step(hist["val_loss"][-1], model):
+            if verbose:
+                print(f"early stop after epoch {epoch + 1}: val loss has not improved since "
+                      f"epoch {early_stopping.best_epoch + 1}", flush=True)
+            break
+    if early_stopping is not None:
+        early_stopping.restore(model)
+        hist["best_epoch"] = early_stopping.best_epoch + 1
+        hist["stopped_epoch"] = len(hist["train_loss"])
     return hist
 
 
