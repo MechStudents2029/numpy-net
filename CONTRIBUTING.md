@@ -23,6 +23,28 @@ Only `numpy` and `pytest` are allowed as dependencies.
 4. If the op uses `exp` / `log`, add a test with extreme inputs (±1e4 or
    larger) that asserts finite outputs and gradients.
 
+## Layers with train/eval behaviour (Dropout and friends)
+
+1. Give the layer a `training` attribute (default `True`). `Sequential.train()`
+   / `.eval()` flip every layer that has one, and `evaluate()` / `predict()`
+   always run in eval mode, so no other wiring is needed.
+2. Randomness must come from an injected `rng` (`np.random.default_rng`), never
+   the global NumPy state, so runs are reproducible from `--seed`.
+3. Gradient-check it deterministically: once in eval mode, and once in training
+   mode with the randomness frozen (see `Dropout.freeze_mask` and
+   `tests/test_regularization.py`). A finite-difference check over a fresh
+   random mask per evaluation is meaningless.
+4. Add a statistical test for the property the scaling is meant to preserve
+   (for dropout: the mean activation, within 1% over ~10^5 units).
+
+## Regularisers that change the objective
+
+Anything added to the loss (like the L2 term) needs a test that gradient-checks
+the *full* objective — data loss plus penalty — against
+`backward()` + the regulariser's gradient, as
+`test_l2_gradient_check_full_objective` does. Reported train/val/test losses
+stay data-loss only, so runs with and without the penalty are comparable.
+
 ## Datasets and tests
 
 Tests and CI never touch the network. Dataset code is tested with tiny
