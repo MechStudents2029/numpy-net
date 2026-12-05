@@ -203,3 +203,28 @@ with the learning rate still at `cosine(k)`, not at 0, so the final low-LR
   memorising random labels; after `train` returns, the model's validation
   loss equals the minimum in the history to 1e-12 and
   `stopped_epoch == best_epoch + patience`.
+
+## 4. Checking the theory against the MNIST runs
+
+Numbers from the README's Day 3 tables (784-256-128-10, 20 epochs, cosine LR
+from 0.1, seed 0 unless stated):
+
+- **L2 trades training fit for validation loss, as the shrink factor
+  predicts.** The penalty stops the weights from growing to fit every example:
+  final eval-mode training loss is 0.0114 with λ = 5e-4 vs 0.0005 without,
+  while validation loss ends at 0.0643 vs 0.0967. Over seeds 0–2 the
+  validation-loss minimum moves from epochs 7–10 to 17–19 — with the penalty
+  the net is still improving on held-out data when the LR runs out.
+- **Dropout's train/eval asymmetry is visible in the logs.** The dropout-0.2
+  run's last-epoch running train loss (dropout on) is 0.0167, but evaluated in
+  eval mode the same weights reach 99.93% training accuracy and 0.0038 loss —
+  which is why `train_mnist.py` reports the eval-mode figure for the gap.
+- **Early stopping interacts with the schedule.** With patience 3 the plain
+  run stopped after epoch 10 and restored epoch 7, where the cosine schedule
+  still had lr ≈ 0.077 (and 0.054 at the stop). The implicit-L2 view says
+  fewer steps = stronger regularisation, but here the restored weights also
+  missed the low-LR annealing phase, and test accuracy came out lower
+  (98.09% vs 98.25%) than simply training for all 20 epochs. Early stopping
+  is most useful when the schedule doesn't depend on a fixed epoch budget, or
+  combined with other regularisers (dropout + L2 + early stopping stopped at 17,
+  restored 14 at lr ≈ 0.023, and matched the full run's 98.36%).
