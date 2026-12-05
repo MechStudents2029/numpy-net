@@ -4,10 +4,11 @@ from .activations import ReLU, Sigmoid, Tanh
 from .datasets import load_mnist, parse_idx, read_idx
 from .gradcheck import check_layer_grads, check_loss_grad, numerical_grad, rel_error
 from .init import he_normal, xavier_uniform
-from .layers import Dense, Layer
+from .layers import Dense, Dropout, Layer
 from .losses import MSELoss, SoftmaxCrossEntropy, softmax
 from .model import Sequential
 from .optim import SGD
+from .regularization import EarlyStopping, add_l2_grads, l2_penalty
 from .train import (
     accuracy, cosine_decay, count_params, evaluate, iterate_minibatches, step_decay, train,
     train_val_split,
@@ -16,6 +17,7 @@ from .train import (
 __all__ = [
     "Layer",
     "Dense",
+    "Dropout",
     "ReLU",
     "Sigmoid",
     "Tanh",
@@ -41,6 +43,9 @@ __all__ = [
     "cosine_decay",
     "train",
     "count_params",
+    "l2_penalty",
+    "add_l2_grads",
+    "EarlyStopping",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
