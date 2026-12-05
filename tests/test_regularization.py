@@ -248,3 +248,41 @@ def test_train_early_stopping_requires_val():
     with pytest.raises(ValueError):
         train(model, SoftmaxCrossEntropy(), SGD(model.layers, lr=0.1), np.zeros((4, 5)),
               np.zeros(4, dtype=int), epochs=1, early_stopping=EarlyStopping())
+
+
+def _decoupled_sgd_run(w0, grads, lr, lam, momentum):
+    """Reference decoupled decay: v <- mu v - lr g; W <- W + v - lr lam W."""
+    w, v = w0.copy(), np.zeros_like(w0)
+    for g in grads:
+        v = momentum * v - lr * g
+        w = w + v - lr * lam * w
+    return w
+
+
+def _coupled_sgd_run(w0, grads, lr, lam, momentum):
+    layer = Dense(w0.shape[0], w0.shape[1], rng=np.random.default_rng(0))
+    layer.params["W"][...] = w0
+    opt = SGD([layer], lr=lr, momentum=momentum, weight_decay=lam)
+    for g in grads:
+        layer.grads["W"] = g.copy()
+        layer.grads["b"] = np.zeros_like(layer.params["b"])
+        opt.step()
+    return layer.params["W"]
+
+
+def test_coupled_equals_decoupled_without_momentum_but_not_with_it():
+    """docs/regularisation.md: for plain SGD both forms are W <- (1 - lr lam) W - lr g;
+    with momentum the coupled decay also flows through the velocity and differs."""
+    rng = np.random.default_rng(0)
+    w0 = rng.standard_normal((4, 3))
+    grads = [rng.standard_normal((4, 3)) for _ in range(10)]
+    lr, lam = 0.1, 0.05
+    np.testing.assert_allclose(_coupled_sgd_run(w0, grads, lr, lam, 0.0),
+                               _decoupled_sgd_run(w0, grads, lr, lam, 0.0), rtol=1e-12)
+    coupled = _coupled_sgd_run(w0, grads, lr, lam, 0.9)
+    decoupled = _decoupled_sgd_run(w0, grads, lr, lam, 0.9)
+    assert not np.allclose(coupled, decoupled)
+    # momentum amplifies coupled decay: with zero data gradient the weights shrink more
+    zeros = [np.zeros_like(w0)] * 10
+    assert (np.linalg.norm(_coupled_sgd_run(w0, zeros, lr, lam, 0.9))
+            < np.linalg.norm(_decoupled_sgd_run(w0, zeros, lr, lam, 0.9)))
