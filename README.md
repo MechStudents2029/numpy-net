@@ -198,6 +198,24 @@ seeds):
   val − train **loss** gap (0.096 → 0.053 with L2 5e-4) is the more telling
   overfitting measure here.
 
+**Is the L2 gain more than seed noise?** Same two configurations rerun with
+seeds 1 and 2 (seed changes the init, the train/val split and the batch
+order):
+
+| 784-256-128-10, 20 epochs | seed 0 | seed 1 | seed 2 | mean |
+|---|---|---|---|---|
+| none — test acc | 98.25% | 98.33% | 98.33% | 98.30% |
+| L2 λ = 5e-4 — test acc | 98.37% | 98.44% | 98.42% | 98.41% |
+| none — test loss | 0.0724 | 0.0689 | 0.0697 | 0.0703 |
+| L2 λ = 5e-4 — test loss | 0.0496 | 0.0506 | 0.0484 | 0.0495 |
+| none — best val-loss epoch | 7 | 9 | 10 | |
+| L2 λ = 5e-4 — best val-loss epoch | 17 | 18 | 19 | |
+
+L2 wins on every seed: +0.11 points of test accuracy on average (small, but
+consistent) and ~30% lower test loss, and it moves the validation-loss minimum
+from epochs 7–10 to 17–19, i.e. the model stops overfitting within the
+20-epoch budget. Reproduce with `--seed 1` / `--seed 2`.
+
 Reproduce:
 
 ```bash
@@ -225,7 +243,7 @@ Derivations (L2 gradient, coupled vs decoupled decay, why dropout scales by
 - CPU-only NumPy, float64, no GPU and no autograd — gradients are written per layer by hand.
 - Only dense layers so far (no conv / recurrent layers).
 - XOR is a sanity check, not a benchmark; see the MNIST section for real-dataset numbers.
-- Regularisation results above are single-seed; differences of ~0.1 point in test accuracy are within seed-to-seed noise.
+- Most regularisation rows are single-seed (only "none" vs "L2 5e-4" was repeated over 3 seeds); differences of ~0.1 point in test accuracy between single runs are within seed-to-seed noise.
 - The gradient checker loops over every parameter in Python, so it's meant for small test-sized layers.
 
 ## License
