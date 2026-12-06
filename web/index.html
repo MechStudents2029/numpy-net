@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>numpy-net · draw a digit</title>
+    <meta name="description" content="A 784-128-10 MLP trained from scratch in NumPy, running its forward pass in your browser in plain TypeScript." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2214%22 font-size=%2214%22>7</text></svg>" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>numpy-net <span>draw a digit</span></h1>
+      <p>
+        A 784-128-10 ReLU network trained on MNIST with
+        <a href="https://github.com/MechStudents2029/numpy-net">numpy-net</a>, a neural network
+        written from scratch in NumPy with hand-derived backprop. The trained weights are exported
+        to <code>model.json</code> and the forward pass runs right here in plain TypeScript
+        (two matrix multiplies and a ReLU), no ML library, no server.
+      </p>
+    </header>
+
+    <main>
+      <section class="panel draw">
+        <h2>Input</h2>
+        <canvas id="pad" width="280" height="280" aria-label="drawing pad"></canvas>
+        <div class="buttons">
+          <button id="clear" type="button">Clear</button>
+          <button id="sample" type="button">MNIST test digit</button>
+        </div>
+        <p id="source" class="note">Draw a single digit 0–9 with your mouse or finger.</p>
+      </section>
+
+      <section class="panel">
+        <h2>What the network sees <span>28×28</span></h2>
+        <canvas id="seen" width="168" height="168" aria-label="preprocessed 28x28 input"></canvas>
+        <p class="note">
+          Cropped to the ink, scaled so the longer side is 20 px, then shifted so the centre of
+          mass is at (14, 14) — the same framing MNIST uses.
+        </p>
+        <h2>Prediction <span id="pred"></span></h2>
+        <div id="bars" class="bars"></div>
+        <p id="parity" class="note"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Hidden layer <span>128 ReLU units</span></h2>
+        <div id="hidden" class="hidden-grid"></div>
+        <p class="note">Brightness = activation. Click a unit to see its input weights.</p>
+        <h2>Unit <span id="unit-id"></span> input weights</h2>
+        <canvas id="weights" width="168" height="168" aria-label="input weights of a hidden unit"></canvas>
+        <p class="note"><span class="pos">orange</span> pixels push the unit up, <span class="neg">blue</span> pull it down.</p>
+      </section>
+    </main>
+
+    <footer>
+      <p id="meta"></p>
+      <p>
+        Source: <a href="https://github.com/MechStudents2029/numpy-net">github.com/MechStudents2029/numpy-net</a>
+        · weights: <a href="./model.json">model.json</a>
+      </p>
+    </footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -9,6 +9,12 @@ understand backpropagation end to end. Every gradient is derived by hand
 ([docs/backprop.md](docs/backprop.md)) and verified numerically with a
 finite-difference gradient checker in the test suite.
 
+**Live demo: [numpy-net.vercel.app](https://numpy-net.vercel.app)** — draw a
+digit and a 784-128-10 network trained with this library classifies it in your
+browser (forward pass in plain TypeScript, weights exported from NumPy).
+
+[![Browser demo: a drawn 7 classified at 100%, with the 28x28 input, class probabilities and hidden-layer activations](docs/screenshots/demo.png)](https://numpy-net.vercel.app)
+
 Dependencies: `numpy` (runtime) and `pytest` (tests). No autograd, no frameworks.
 
 ## What's in it
@@ -24,6 +30,8 @@ Dependencies: `numpy` (runtime) and `pytest` (tests). No autograd, no frameworks
 | `numpy_net/init.py` | He-normal and Xavier-uniform initialisers |
 | `numpy_net/gradcheck.py` | central-difference numerical gradients + relative error |
 | `numpy_net/datasets.py` | MNIST download (public mirrors, size + SHA-256 verified, cached in `./data`) and a NumPy IDX parser |
+| `numpy_net/export.py` | export a trained `Sequential` to compact JSON (float32, base64) and load it back; per-layer `activations` |
+| `web/` | static browser demo (TypeScript, Vite): MNIST-style preprocessing of a drawing, forward pass, probabilities, hidden units |
 | `numpy_net/train.py` | train/val split, shuffled mini-batches, accuracy, batched `evaluate`, step / cosine LR schedules, `train` loop with per-epoch history |
 
 ## The math in one screen
@@ -249,13 +257,62 @@ Derivations (L2 gradient, coupled vs decoupled decay, why dropout scales by
 `1/(1−p)`, early stopping as implicit L2) are in
 [docs/regularisation.md](docs/regularisation.md).
 
+## Browser demo (Day 4)
+
+[numpy-net.vercel.app](https://numpy-net.vercel.app) runs a model trained by
+this repo entirely client-side:
+
+1. **Train + export** — `python examples/export_web.py` trains 784-128-10
+   (ReLU, SGD lr 0.1 + momentum 0.9, cosine LR, batch 128, 20 epochs,
+   L2 5e-4, seed 0) and writes `web/public/model.json` with
+   `numpy_net.export` — float32 weights, base64, `W` row-major `(in, out)`,
+   531 KB — plus `web/public/samples.json`, 30 MNIST test digits (3 per
+   class) with NumPy's output for every layer.
+2. **Preprocess** (`web/src/preprocess.ts`) — the drawing is framed the way
+   MNIST was built: crop to the ink, area-average down so the longer side is
+   20 px (aspect kept), then shift so the centre of mass is at (14, 14)
+   (the mean over MNIST training images is 14.00, 14.00). Ink in [0, 1],
+   the same as `pixel / 255` in training.
+3. **Forward pass** (`web/src/net.ts`) — `x W + b`, ReLU, `x W + b`,
+   softmax, in plain loops (zero pixels skipped). The page shows the class
+   probabilities, all 128 hidden activations, and the input weights of any
+   hidden unit you click.
+
+Measured on Dec 6, 2026 (Python 3.13.5, NumPy 2.5.5, CPU, 10.4 s to train):
+
+| | value |
+|---|---|
+| test accuracy, float64 weights | 98.14% |
+| test accuracy, exported float32 weights | 98.14% (test loss 0.0637) |
+| test predictions changed by float32 rounding | 0 / 10,000 |
+| max \|logit\| difference, TypeScript vs NumPy, 30 saved samples | 1.2e-14 |
+| max \|hidden activation\| difference, same samples | 7.1e-15 |
+| saved samples upscaled 8x, pasted off-centre, re-preprocessed: same prediction | 30 / 30 |
+
+Same architecture without L2 was 97.98% (Day 2), so 5e-4 weight decay is
+worth +0.16 points here (single seed; Day 3 measured ~0.1 point seed noise).
+
+The JS tests (`web/test/`) check the TypeScript forward pass against NumPy's
+saved outputs (tolerance 1e-9), base64 decoding, softmax stability and the
+preprocessing (bounding box, 20 px box, centre of mass, translation
+invariance). `web/scripts/smoke.mjs` draws digits with real mouse events in
+headless Chrome; drawn 0 / 1 / 7 were predicted 0 (99.4%), 1 (99.5%) and
+7 (100.0%).
+
+```bash
+python examples/export_web.py   # retrain + export (~10-15 s)
+cd web && npm ci
+npm test                        # JS vs NumPy parity + preprocessing
+npm run dev                     # http://localhost:5173
+```
+
 ## Roadmap
 
 - [x] **Day 1** — Dense, activations, softmax-CE / MSE, SGD + momentum, Sequential, He/Xavier init, gradient checker, tests, CI, backprop derivations
 - [x] **Day 2** — MNIST loader (no extra deps, checksum-verified), mini-batch training utilities, MLP at 97.98% / 98.25% measured test accuracy
 - [x] **Day 3** — regularisation: L2 weight decay, inverted dropout, early stopping (each tested / gradchecked), measured on MNIST
+- [x] **Day 4** — browser demo on Vercel: weight export, TypeScript forward pass checked against NumPy, MNIST-style preprocessing
 - [ ] **Next** — Adam, batch norm (each gradchecked)
-- [ ] **Day 4** — browser demo deployed on Vercel
 
 ## Limitations
 
@@ -263,6 +320,7 @@ Derivations (L2 gradient, coupled vs decoupled decay, why dropout scales by
 - Only dense layers so far (no conv / recurrent layers).
 - XOR is a sanity check, not a benchmark; see the MNIST section for real-dataset numbers.
 - Most regularisation rows are single-seed (only "none" vs "L2 5e-4" was repeated over 3 seeds); differences of ~0.1 point in test accuracy between single runs are within seed-to-seed noise.
+- The demo is trained on MNIST only: mouse/finger strokes have uniform width and no pen pressure, so unusual handwriting (or several digits at once) can be misclassified; the 30/30 preprocessing check uses real MNIST digits, not drawings.
 - The gradient checker loops over every parameter in Python, so it's meant for small test-sized layers.
 
 ## License
