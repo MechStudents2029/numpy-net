@@ -292,6 +292,9 @@ Measured on Dec 6, 2026 (Python 3.13.5, NumPy 2.5.5, CPU, 10.4 s to train):
 Same architecture without L2 was 97.98% (Day 2), so 5e-4 weight decay is
 worth +0.16 points here (single seed; Day 3 measured ~0.1 point seed noise).
 
+Why float32 is safe, why the browser matches NumPy to ~1e-14, and why the
+digit is centred by mass: [docs/web-demo.md](docs/web-demo.md).
+
 The JS tests (`web/test/`) check the TypeScript forward pass against NumPy's
 saved outputs (tolerance 1e-9), base64 decoding, softmax stability and the
 preprocessing (bounding box, 20 px box, centre of mass, translation
