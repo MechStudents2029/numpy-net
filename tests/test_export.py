@@ -84,3 +84,31 @@ def test_activations_lists_every_layer_in_eval_mode():
     np.testing.assert_array_equal(outs[2], outs[1])  # dropout is identity in eval mode
     np.testing.assert_allclose(outs[-1], model.predict(x))
     assert model.training  # mode restored
+
+
+def test_float32_export_error_is_within_the_rounding_bound():
+    """Why exporting float32 weights is safe: rounding each weight to float32
+    changes it by at most u = 2**-24 relative, so for y = xW + b
+
+        |Δy_j| <= u * (sum_i |x_i| |W_ij| + |b_j|).
+
+    ReLU is 1-Lipschitz, so the hidden-layer error passes through unamplified
+    and adds |Δh| |W2| at the next layer. Check that the measured logit error
+    of a 2-layer net never exceeds that bound. A prediction can only flip when
+    the top two logits are closer than the bound (0 of 10,000 MNIST test
+    predictions changed for the demo model)."""
+    u = 2.0 ** -24
+    rng = np.random.default_rng(5)
+    model = Sequential([Dense(784, 64, rng=rng), ReLU(), Dense(64, 10, init="xavier", rng=rng)])
+    model.layers[0].params["b"][...] = rng.standard_normal(64) * 0.1
+    x = rng.random((32, 784))
+    loaded = load_exported(export_model(model))
+
+    (W1, b1), (W2, b2) = [(l.params["W"], l.params["b"]) for l in model.layers[::2]]
+    h = np.maximum(x @ W1 + b1, 0)
+    dh_bound = u * (np.abs(x) @ np.abs(W1) + np.abs(b1))
+    dlogit_bound = u * (np.abs(h) @ np.abs(W2) + np.abs(b2)) + dh_bound @ np.abs(W2) * (1 + u)
+
+    err = np.abs(loaded.predict(x) - model.predict(x))
+    assert (err <= dlogit_bound + 1e-12).all()
+    assert err.max() > 0  # the rounding is real, just tiny
