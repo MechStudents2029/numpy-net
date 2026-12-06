@@ -73,3 +73,30 @@ describe("MNIST-style preprocessing", () => {
     expect(agree / samples.length).toBeGreaterThanOrEqual(0.9);
   });
 });
+
+describe("why centre of mass, not bounding-box centre", () => {
+  it("an L shape's mass centre differs from its box centre, and toMNIST puts the mass at (14, 14)", () => {
+    // A thick bar on top and a thin stem on the left: most of the ink is in
+    // the bar, so centring the bounding box would leave the mass high.
+    const img = blank(200, 200);
+    rect(img, 20, 20, 180, 60); // 160 x 40 top bar
+    rect(img, 20, 60, 50, 180); // 30 x 120 stem
+    const x = toMNIST(img);
+    const g = { width: 28, height: 28, data: x };
+    const bb = boundingBox(g)!;
+    const boxCentreY = (bb.y0 + bb.y1 - 1) / 2;
+    const { cy } = centerOfMass(x, 28, 28);
+    expect(Math.abs(cy - 14)).toBeLessThanOrEqual(0.5);
+    expect(boxCentreY - cy).toBeGreaterThan(2); // the box sits well below the mass centre
+  });
+
+  it("area resampling preserves total ink up to the scale factor", () => {
+    const img = blank(100, 100);
+    rect(img, 10, 10, 90, 90);
+    rect(img, 30, 30, 70, 70); // still 1.0, just overlapping
+    const small = resampleArea(img, 10, 10, 90, 90, 20, 20);
+    const inkIn = img.data.reduce((a, b) => a + b, 0);
+    const inkOut = small.reduce((a, b) => a + b, 0);
+    expect(inkOut).toBeCloseTo(inkIn * (20 / 80) ** 2, 9);
+  });
+});
