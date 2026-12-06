@@ -2,6 +2,7 @@
 
 from .activations import ReLU, Sigmoid, Tanh
 from .datasets import load_mnist, parse_idx, read_idx
+from .export import activations, decode_array, encode_array, export_model, load_exported, save_exported
 from .gradcheck import check_layer_grads, check_loss_grad, numerical_grad, rel_error
 from .init import he_normal, xavier_uniform
 from .layers import Dense, Dropout, Layer
@@ -46,6 +47,12 @@ __all__ = [
     "l2_penalty",
     "add_l2_grads",
     "EarlyStopping",
+    "encode_array",
+    "decode_array",
+    "export_model",
+    "load_exported",
+    "save_exported",
+    "activations",
 ]
 
 __version__ = "0.3.0"
