@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 — 2026-12-06
+
+### Added
+- `numpy_net.export`: `export_model` / `save_exported` write a trained `Sequential` as
+  compact JSON (`numpy-net/v1`: float32 little-endian base64, `W` row-major `(in, out)`,
+  Dropout dropped since it is the identity at eval); `load_exported` rebuilds it;
+  `activations` returns every layer's output.
+- `examples/export_web.py`: trains the demo model (784-128-10, L2 5e-4, 20 epochs, seed 0)
+  and writes `web/public/model.json` + 30 MNIST test samples with NumPy's per-layer
+  outputs; measured 98.14% test accuracy with float64 and with the exported float32
+  weights (0 / 10,000 predictions changed).
+- `web/`: browser demo at https://numpy-net.vercel.app — draw a digit, MNIST-style
+  preprocessing (crop, 20 px box, centre of mass at (14, 14)), TypeScript forward pass,
+  probabilities, hidden activations and per-unit input weights.
+- Tests: export round trip, byte layout and float32 rounding bound (Python); TypeScript vs
+  NumPy parity on all saved samples (max |Δlogit| 1.2e-14) and preprocessing (vitest).
+  CI runs a `web` job (typecheck, test, build).
+- `docs/web-demo.md`: export format, float32 error bound, why parity is ~1e-14, MNIST
+  framing.
+
 ## 0.3.0 — 2026-12-05
 
 ### Added
